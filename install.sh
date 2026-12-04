@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Interactive installer for the skills and agents in this repository.
-# Source: https://github.com/UVADS/ai-tools-skills-agents
+# Source: https://github.com/UVADS/skills-agents
 #
 # Usage:
 #   curl -fsSL <url>/install.sh | bash               # pick from a menu
@@ -15,7 +15,7 @@
 
 set -euo pipefail
 
-REPO="UVADS/ai-tools-skills-agents"
+REPO="UVADS/skills-agents"
 BRANCH="main"
 CLAUDE_DIR="${HOME}/.claude"
 
