@@ -7,6 +7,8 @@ allowed-tools: Read, Grep, Glob, Bash(python3 ~/.claude/skills/mneme/scripts/rei
 
 # Mneme: Code Snippet Library
 
+> **Mnemosyne**: The Greek goddess of memory, the basis for all knowledge and reason.
+
 Library location (absolute paths):
 
 - Skill root: `~/.claude/skills/mneme/`
