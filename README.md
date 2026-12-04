@@ -5,6 +5,8 @@ Faculty-contributed AI tooling at the School of Data Science.
 ## Skills
 
 - **[Python-VSCode-Setup](skills/python-vscode-setup/SKILL.md)** - sets up a new Python environment for VS Code users. (Brian Wright)
+- **[Hermes](skills/hermes/SKILL.md)** - read-only code walkthrough. Explains a file and the local modules it imports in execution order, with `file:line` references, control flow, data flow, and separate tracks for threads, processes, and async tasks. Offers to snapshot reusable chunks into Mneme. (Neal Magee)
+- **[Mneme](skills/mneme/SKILL.md)** - personal library of reusable code snippets. Saves a chunk of code as a standalone reference file with notes and tags, keeps an inventory in `INDEX.md`, and supports list, search, show, and remove. Install to `~/.claude/skills/mneme/`, since the skill uses that path. (Neal Magee)
 
 ## Agents
 
