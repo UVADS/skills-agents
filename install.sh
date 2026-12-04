@@ -7,6 +7,9 @@
 #   curl -fsSL <url>/install.sh | bash -s -- hermes  # install by name
 #   curl -fsSL <url>/install.sh | bash -s -- all     # install everything
 #
+# Menu keys: up/down or j/k move, space toggles, a all, n none,
+#            enter installs, q quits.
+#
 # Skills go to ~/.claude/skills/<name>/, agents to ~/.claude/agents/<name>.md.
 # Re-running updates what you select. User data listed in KEEP is preserved.
 
@@ -45,20 +48,131 @@ post_install() {
 
 # ---------------------------------------------------------------------------
 
-NAMES=()
-while IFS='|' read -r name _; do
-  [ -n "$name" ] && NAMES+=("$name")
+# Parallel arrays, one entry per registry line. SEL holds 1 for selected.
+NAMES=(); KINDS=(); PATHS=(); DESCS=(); REQS=(); KEEPS=(); SEL=()
+while IFS='|' read -r name kind path desc req keep; do
+  [ -n "$name" ] || continue
+  NAMES+=("$name"); KINDS+=("$kind"); PATHS+=("$path")
+  DESCS+=("$desc"); REQS+=("$req"); KEEPS+=("$keep"); SEL+=(0)
 done <<< "$REGISTRY"
+COUNT=${#NAMES[@]}
 
-field() {  # field <name> <index 2-6>
-  printf '%s\n' "$REGISTRY" | awk -F'|' -v n="$1" -v i="$2" '$1 == n { print $i }'
+index_of() {  # prints the index of a name, or fails
+  local i
+  for ((i = 0; i < COUNT; i++)); do
+    [ "${NAMES[$i]}" = "$1" ] && { echo "$i"; return 0; }
+  done
+  return 1
 }
 
-is_known() { printf '%s\n' "${NAMES[@]}" | grep -qx "$1"; }
+# Selecting an item also selects what it requires.
+select_item() {
+  local dep j
+  SEL[$1]=1
+  for dep in ${REQS[$1]}; do
+    j="$(index_of "$dep")" || continue
+    [ "${SEL[$j]}" -eq 1 ] || select_item "$j"
+  done
+}
+
+# Deselecting an item also deselects anything that requires it.
+deselect_item() {
+  local j dep
+  SEL[$1]=0
+  for ((j = 0; j < COUNT; j++)); do
+    [ "${SEL[$j]}" -eq 1 ] || continue
+    for dep in ${REQS[$j]}; do
+      [ "$dep" = "${NAMES[$1]}" ] && { deselect_item "$j"; break; }
+    done
+  done
+}
+
+# --- Interactive picker ------------------------------------------------------
+
+B=$'\033[1m'; D=$'\033[2m'; G=$'\033[32m'; C=$'\033[36m'; R=$'\033[0m'
+CL=$'\r\033[2K'   # return to column 0 and clear the line
+DRAWN=0           # lines printed by the last render, for redrawing in place
+
+render() {
+  local i cols namew=0 max mark ptr name desc n=0 cur_req
+  cols="$(tput cols 2>/dev/null || echo 80)"
+  for ((i = 0; i < COUNT; i++)); do
+    [ "${#NAMES[$i]}" -gt "$namew" ] && namew=${#NAMES[$i]}
+  done
+  max=$((cols - namew - 18))
+
+  [ "$DRAWN" -gt 0 ] && printf '\033[%dA' "$DRAWN"
+  printf '%s%s%sSelect skills and agents to install%s\n' "$CL" "$B" "$C" "$R"
+  printf '%s%s↑/↓ move  space select  a all  n none  enter install  q quit%s\n' "$CL" "$D" "$R"
+  printf '%s\n' "$CL"
+
+  for ((i = 0; i < COUNT; i++)); do
+    if [ "${SEL[$i]}" -eq 1 ]; then mark="${G}[✓]${R}"; n=$((n + 1)); else mark="${D}[ ]${R}"; fi
+    printf -v name '%-*s' "$namew" "${NAMES[$i]}"
+    desc="${DESCS[$i]}"
+    [ "$max" -gt 0 ] && [ "${#desc}" -gt "$max" ] && desc="${desc:0:$((max - 1))}…"
+    [ "$max" -gt 0 ] || desc=""
+    if [ "$i" -eq "$POS" ]; then
+      ptr="${C}❯${R}"; name="${B}${name}${R}"
+    else
+      ptr=" "
+    fi
+    printf '%s %s %s %s  %s%-5s  %s%s\n' "$CL" "$ptr" "$mark" "$name" "$D" "${KINDS[$i]}" "$desc" "$R"
+  done
+
+  cur_req="${REQS[$POS]}"
+  printf '%s\n' "$CL"
+  printf '%s %s%d selected%s%s\n' "$CL" "$B" "$n" "$R" \
+    "${cur_req:+${D}  ·  ${NAMES[$POS]} installs with ${cur_req// /, }${R}}"
+  DRAWN=$((COUNT + 5))
+}
+
+read_key() {  # sets KEY to: up, down, space, enter, quit, or the character
+  local k rest=""
+  IFS= read -rsn1 k < /dev/tty
+  case "$k" in
+    $'\033')
+      IFS= read -rsn2 -t 1 rest < /dev/tty || true
+      case "$rest" in
+        '[A'|'OA') KEY=up ;;
+        '[B'|'OB') KEY=down ;;
+        '') KEY=quit ;;
+        *) KEY="" ;;
+      esac ;;
+    ' ') KEY=space ;;
+    '') KEY=enter ;;
+    k) KEY=up ;;
+    j) KEY=down ;;
+    q|Q) KEY=quit ;;
+    *) KEY="$k" ;;
+  esac
+}
+
+picker() {
+  local i
+  POS=0
+  printf '\033[?25l'   # hide cursor; restored in cleanup
+  while true; do
+    render
+    read_key
+    case "$KEY" in
+      up)    POS=$(( (POS - 1 + COUNT) % COUNT )) ;;
+      down)  POS=$(( (POS + 1) % COUNT )) ;;
+      space) if [ "${SEL[$POS]}" -eq 1 ]; then deselect_item "$POS"; else select_item "$POS"; fi ;;
+      a)     for ((i = 0; i < COUNT; i++)); do SEL[$i]=1; done ;;
+      n)     for ((i = 0; i < COUNT; i++)); do SEL[$i]=0; done ;;
+      enter) break ;;
+      quit)  printf '\033[?25h\nNothing installed.\n'; exit 0 ;;
+    esac
+  done
+  printf '\033[?25h\n'
+}
+
+# --- Installation ------------------------------------------------------------
 
 # Install a skill directory, carrying over the "keep" paths from the old copy.
 install_skill() {
-  local name="$1" src="$2" keep="$3"
+  local name="$1" src="$2" keep="$3" k
   local dest="${CLAUDE_DIR}/skills/${name}"
   local stage="${TMP_DIR}/stage-${name}"
 
@@ -81,96 +195,63 @@ install_agent() {
   echo "Installed agent ${name} -> ${dest}"
 }
 
+cleanup() {
+  printf '\033[?25h'
+  [ -n "${TMP_DIR:-}" ] && rm -rf "$TMP_DIR"
+}
+
 # Wrapped in a function so a truncated download cannot run a partial script.
 main() {
-  for cmd in curl tar awk; do
+  local cmd arg i
+  for cmd in curl tar; do
     command -v "$cmd" >/dev/null 2>&1 || { echo "Error: '$cmd' is required." >&2; exit 1; }
   done
-
-  local picked=()
+  trap cleanup EXIT
+  trap 'exit 130' INT TERM
 
   if [ "$#" -gt 0 ]; then
-    if [ "$1" = "all" ]; then
-      picked=("${NAMES[@]}")
-    else
-      for arg in "$@"; do
-        is_known "$arg" || { echo "Error: unknown item '$arg'." >&2; exit 1; }
-        picked+=("$arg")
-      done
-    fi
-  else
-    # Menu. Read from the terminal, since stdin is the script under curl | bash.
-    [ -r /dev/tty ] || { echo "Error: no terminal. Pass item names as arguments." >&2; exit 1; }
-
-    echo "Available items:"
-    local i=1 req
-    for name in "${NAMES[@]}"; do
-      req="$(field "$name" 5)"
-      printf '  %2d) %-22s %-6s %s%s\n' "$i" "$name" "$(field "$name" 2)" \
-        "$(field "$name" 4)" "${req:+ (installs with: ${req})}"
-      i=$((i + 1))
+    for arg in "$@"; do
+      if [ "$arg" = "all" ]; then
+        for ((i = 0; i < COUNT; i++)); do SEL[$i]=1; done
+      else
+        i="$(index_of "$arg")" || { echo "Error: unknown item '$arg'." >&2; exit 1; }
+        select_item "$i"
+      fi
     done
-    echo
-    printf 'Enter numbers separated by spaces, "a" for all, or "q" to quit: '
-    local reply
-    read -r reply < /dev/tty
-
-    case "$reply" in
-      q|Q|"") echo "Nothing installed."; exit 0 ;;
-      a|A|all) picked=("${NAMES[@]}") ;;
-      *)
-        for n in $reply; do
-          case "$n" in
-            *[!0-9]*) echo "Error: '$n' is not a number." >&2; exit 1 ;;
-          esac
-          if [ "$n" -lt 1 ] || [ "$n" -gt "${#NAMES[@]}" ]; then
-            echo "Error: $n is out of range." >&2; exit 1
-          fi
-          picked+=("${NAMES[$((n - 1))]}")
-        done
-        ;;
-    esac
+  else
+    # stdin is the script under curl | bash, so the menu uses the terminal.
+    { [ -r /dev/tty ] && [ -t 1 ]; } \
+      || { echo "Error: no terminal. Pass item names as arguments." >&2; exit 1; }
+    picker
   fi
 
-  [ "${#picked[@]}" -gt 0 ] || { echo "Nothing installed."; exit 0; }
+  local selected=()
+  for ((i = 0; i < COUNT; i++)); do
+    [ "${SEL[$i]}" -eq 1 ] && selected+=("$i")
+  done
+  [ "${#selected[@]}" -gt 0 ] || { echo "Nothing selected."; exit 0; }
 
-  # Add required companions until nothing new is added, then de-duplicate.
-  local selected=" " changed=1 name dep
-  for name in "${picked[@]}"; do
-    case "$selected" in *" $name "*) ;; *) selected="${selected}${name} " ;; esac
-  done
-  while [ "$changed" -eq 1 ]; do
-    changed=0
-    for name in $selected; do
-      for dep in $(field "$name" 5); do
-        case "$selected" in
-          *" $dep "*) ;;
-          *) selected="${selected}${dep} "; changed=1; echo "Adding ${dep} (required by ${name})." ;;
-        esac
-      done
-    done
-  done
+  printf 'Installing:'
+  for i in "${selected[@]}"; do printf ' %s' "${NAMES[$i]}"; done
+  printf '\n'
 
   TMP_DIR="$(mktemp -d)"
-  trap 'rm -rf "$TMP_DIR"' EXIT
-
   echo "Downloading ${REPO}@${BRANCH}..."
   curl -fsSL "https://codeload.github.com/${REPO}/tar.gz/refs/heads/${BRANCH}" \
     | tar -xz -C "$TMP_DIR" --strip-components=1
 
   mkdir -p "${CLAUDE_DIR}/skills" "${CLAUDE_DIR}/agents"
 
-  local kind src
-  for name in $selected; do
-    kind="$(field "$name" 2)"
-    src="${TMP_DIR}/$(field "$name" 3)"
-    [ -e "$src" ] || { echo "Error: ${src#"$TMP_DIR"/} not found in download." >&2; exit 1; }
-    case "$kind" in
-      skill) install_skill "$name" "$src" "$(field "$name" 6)" ;;
-      agent) install_agent "$name" "$src" ;;
-      *) echo "Error: unknown kind '$kind' for ${name}." >&2; exit 1 ;;
+  local src
+  for i in "${selected[@]}"; do
+    src="${TMP_DIR}/${PATHS[$i]}"
+    [ -e "$src" ] || { echo "Error: ${PATHS[$i]} not found in download." >&2; exit 1; }
+    case "${KINDS[$i]}" in
+      skill) install_skill "${NAMES[$i]}" "$src" "${KEEPS[$i]}" ;;
+      agent) install_agent "${NAMES[$i]}" "$src" ;;
+      *) echo "Error: unknown kind '${KINDS[$i]}' for ${NAMES[$i]}." >&2; exit 1 ;;
     esac
-    post_install "$name"
+    post_install "${NAMES[$i]}"
   done
 
   echo "Done. Restart Claude Code to load the new items."
