@@ -1,8 +1,8 @@
 ---
 name: mneme
 description: Personal reference library of reusable code snippets. Saves ("snapshots") a chunk of code from the current project as a standalone reference file with notes and tags, keeps an inventory in INDEX.md, and lets the user list, search, view, and remove snippets for reuse in later projects. Use when the user asks to snapshot, save, or bookmark a code chunk for reference, or asks what saved snippets or patterns exist for a task. Also invoked by the hermes skill.
-argument-hint: save <path>:<start>-<end> [--title ".."] [--why ".."] [--tags a,b] | list [lang|tag] | search <terms> | show <slug|number> | remove <slug> | reindex
-allowed-tools: Read, Grep, Glob, Bash(python3 ~/.claude/skills/mneme/scripts/reindex.py*)
+argument-hint: save <path>:<start>-<end> [--title ".."] [--why ".."] [--tags a,b] | use <slug> | list [lang|tag] | search <terms> | show <slug|number> | usage [--dormant-days N] | remove <slug> | reindex
+allowed-tools: Read, Grep, Glob, Bash(python3 ~/.claude/skills/mneme/scripts/reindex.py*), Bash(python3 ~/.claude/skills/mneme/scripts/record_use.py*)
 ---
 
 # Mneme: Code Snippet Library
@@ -13,8 +13,11 @@ Library location (absolute paths):
 - Snippets: `~/.claude/skills/mneme/library/<language>/<slug>.md`
 - Inventory: `~/.claude/skills/mneme/INDEX.md` (generated; do not hand-edit)
 - Index builder: `~/.claude/skills/mneme/scripts/reindex.py`
+- Usage recorder: `~/.claude/skills/mneme/scripts/record_use.py`
 
 Never modify the user's project. Mneme only reads project files and writes inside its own library.
+
+Never hand-edit `last_used` or `uses` in snippet frontmatter. `record_use.py` maintains them.
 
 ## Commands
 
@@ -36,8 +39,27 @@ Parse `$ARGUMENTS`. If empty, ask what to do, or infer it from context (e.g. the
    - `saved`: today's date, `YYYY-MM-DD`.
    - `dependencies`: third-party packages the snippet needs, if any.
 5. Write the snippet file using the template below. Keep the code as it appears in the source except for secret placeholders. Add a short `# ...` comment only where removed surrounding code would otherwise make the snippet confusing.
-6. Run `python3 ~/.claude/skills/mneme/scripts/reindex.py`.
+6. Run `python3 ~/.claude/skills/mneme/scripts/record_use.py <slug> --origin --dir <project root>`. This records the project's local dir and git remote as the snippet's origin, and reindexes.
 7. Confirm in one or two lines: title, saved path, tags.
+
+### `use <slug>`
+
+Record that a snippet is being used in the current project. Run:
+
+```
+python3 ~/.claude/skills/mneme/scripts/record_use.py <slug> --dir <project root>
+```
+
+The script finds the git root and `origin` remote (stored as an https URL with any credentials removed), adds or updates that project's entry in `uses`, sets `last_used`, and reindexes. Confirm in one line.
+
+Run this automatically whenever you write a snippet's code into a project at the user's request (including after `adapt`). If the user says they copied a snippet into a project themselves, offer to record it.
+
+### `usage [--dormant-days N]`
+
+Run `python3 ~/.claude/skills/mneme/scripts/reindex.py [--dormant-days N]` (default 180), then read `INDEX.md` and report briefly:
+- Total snippets.
+- Most reused: snippets used in projects other than their origin, with counts.
+- Dormant: snippets with no recorded use in N+ days, oldest first. Suggest reviewing or removing them, but do not remove anything without confirmation.
 
 ### `list [language|tag]`
 
@@ -60,10 +82,11 @@ Accept a slug, a number from the most recent `list`/`search` output, or words fr
 1. Read `library/*/<slug>.md`.
 2. **Print it in your response text.** Tool output is not reliably visible to the user, so reading the file is not enough. Reproduce in your reply:
    - The title as a heading, then one line: language · tags · source project and path · saved date · dependencies.
+   - One line: used in N project(s), last used <date>. List each project's repo URL (or local dir if none).
    - The "What it does" and "When to reuse" bullets.
    - The complete code in a fenced block with the correct language tag, copied exactly. Do not summarize, shorten, or elide any of the code.
 3. End with: `Options: [n] show another · [a] adapt for this project · [l] back to list`.
-   - "Adapt" means explain what to change for the current project (names, config, dependencies). Do not write it into project files unless the user asks.
+   - "Adapt" means explain what to change for the current project (names, config, dependencies). Do not write it into project files unless the user asks. If they do, record the use (see `use`).
 
 ### `remove <slug>`
 
@@ -86,6 +109,9 @@ source_project: myapp
 source_path: src/worker.py:52-88
 saved: 2026-12-04
 dependencies: []
+last_used: 2026-12-04
+uses:
+  - {"dir": "/Users/me/code/myapp", "repo": "https://github.com/me/myapp", "first": "2026-12-04", "last": "2026-12-04", "origin": true}
 ---
 
 ## What it does
@@ -100,4 +126,4 @@ dependencies: []
 ```
 ````
 
-The `---` frontmatter is required; `reindex.py` reads it to build the inventory.
+The `---` frontmatter is required; `reindex.py` reads it to build the inventory. Write the snippet without `last_used` and `uses`; `record_use.py` adds them. Each `uses` item is one JSON object per line, one per project (keyed by local dir): `repo` is empty when the project has no git remote, `first`/`last` are the dates it was first and most recently recorded there, and `origin` marks the project it was saved from. Snippets saved before usage tracking have no `uses`; the index falls back to `saved` for their last-used date.

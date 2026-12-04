@@ -1,42 +1,79 @@
 #!/usr/bin/env python3
-"""Rebuild Mneme's INDEX.md from the frontmatter of every snippet in library/."""
+"""Rebuild Mneme's INDEX.md from the frontmatter of every snippet in library/.
 
+Usage: reindex.py [--dormant-days N]   (default 180)
+"""
+
+import argparse
+import json
+from datetime import date, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LIBRARY = ROOT / "library"
 INDEX = ROOT / "INDEX.md"
+DEFAULT_DORMANT_DAYS = 180
 
 
 def parse_frontmatter(path: Path) -> dict:
-    """Return simple `key: value` frontmatter as a dict; lists like [a, b] become lists."""
+    """Return frontmatter as a dict.
+
+    Handles `key: value`, inline lists `[a, b]`, and the `uses:` block, whose
+    items are one JSON object per `  - ` line.
+    """
     lines = path.read_text(encoding="utf-8").splitlines()
     if not lines or lines[0].strip() != "---":
         return {}
-    meta = {}
+    meta, current_list = {}, None
     for line in lines[1:]:
         if line.strip() == "---":
             break
+        if current_list is not None and line.lstrip().startswith("- "):
+            item = line.lstrip()[2:].strip()
+            try:
+                current_list.append(json.loads(item))
+            except json.JSONDecodeError:
+                current_list.append(item.strip("'\""))
+            continue
+        current_list = None
         key, sep, value = line.partition(":")
         if not sep:
             continue
-        value = value.strip()
-        if value.startswith("[") and value.endswith("]"):
-            value = [v.strip().strip("'\"") for v in value[1:-1].split(",") if v.strip()]
+        key, value = key.strip(), value.strip()
+        if not value:  # start of a block list, e.g. `uses:`
+            current_list = meta[key] = []
+        elif value.startswith("[") and value.endswith("]"):
+            meta[key] = [v.strip().strip("'\"") for v in value[1:-1].split(",") if v.strip()]
         else:
-            value = value.strip("'\"")
-        meta[key.strip()] = value
+            meta[key] = value.strip("'\"")
     return meta
+
+
+def usage(meta: dict) -> tuple:
+    """Return (project_count, reuse_count, last_used) for a snippet.
+
+    Projects are counted by repo URL when known, else by local dir. Reuse
+    excludes the project the snippet was saved from. Snippets saved before
+    usage tracking fall back to `saved` for last_used.
+    """
+    uses = [u for u in meta.get("uses", []) if isinstance(u, dict)]
+    projects = {u.get("repo") or u.get("dir") for u in uses}
+    origins = {u.get("repo") or u.get("dir") for u in uses if u.get("origin")}
+    if not uses and meta.get("source_project"):
+        projects = {meta["source_project"]}
+        origins = projects
+    last = max([u.get("last", "") for u in uses] + [meta.get("last_used", ""), meta.get("saved", "")])
+    return len(projects), len(projects - origins), last
 
 
 def cell(text) -> str:
     """Make a value safe for a markdown table cell."""
     if isinstance(text, list):
-        text = ", ".join(text)
+        text = ", ".join(str(t) for t in text)
     return str(text or "").replace("|", "\\|").replace("\n", " ")
 
 
-def main() -> None:
+def main(dormant_days: int = DEFAULT_DORMANT_DAYS) -> None:
     entries, skipped = [], []
     for path in sorted(LIBRARY.glob("*/*.md")):
         meta = parse_frontmatter(path)
@@ -45,8 +82,11 @@ def main() -> None:
             continue
         meta["_rel"] = path.relative_to(ROOT).as_posix()
         meta.setdefault("language", path.parent.name)
+        meta["_projects"], meta["_reuse"], meta["_last"] = usage(meta)
         entries.append(meta)
 
+    cutoff = (date.today() - timedelta(days=dormant_days)).isoformat()
+    link = lambda e: f"[{cell(e['title'])}]({e['_rel']})"
     out = [
         "# Mneme Snippet Index",
         "",
@@ -55,25 +95,42 @@ def main() -> None:
         f"Total snippets: {len(entries)}",
         "",
     ]
+
     by_lang = {}
     for e in entries:
         by_lang.setdefault(e["language"], []).append(e)
-
     for lang in sorted(by_lang):
-        out += [f"## {lang}", "", "| Title | Summary | Tags | Source | Saved |", "|---|---|---|---|---|"]
+        out += [
+            f"## {lang}",
+            "",
+            "| Title | Summary | Tags | Source | Saved | Projects | Last used |",
+            "|---|---|---|---|---|---|---|",
+        ]
         for e in sorted(by_lang[lang], key=lambda x: x["title"].lower()):
             source = f"{cell(e.get('source_project'))}: `{cell(e.get('source_path'))}`"
             out.append(
-                f"| [{cell(e['title'])}]({e['_rel']}) | {cell(e.get('summary'))} "
-                f"| {cell(e.get('tags'))} | {source} | {cell(e.get('saved'))} |"
+                f"| {link(e)} | {cell(e.get('summary'))} | {cell(e.get('tags'))} | {source} "
+                f"| {cell(e.get('saved'))} | {e['_projects']} | {cell(e['_last'])} |"
             )
         out.append("")
 
+    reused = sorted((e for e in entries if e["_reuse"]), key=lambda e: (-e["_reuse"], e["title"].lower()))
+    out += ["## Most reused", ""]
+    out += [f"- {link(e)}: reused in {e['_reuse']} project(s), last {e['_last']}" for e in reused] or ["- None yet."]
+    out.append("")
+
+    dormant = sorted((e for e in entries if e["_last"] < cutoff), key=lambda e: e["_last"])
+    out += [f"## Dormant (no use in {dormant_days}+ days)", ""]
+    out += [f"- {link(e)}: last used {e['_last'] or 'never'}" for e in dormant] or ["- None."]
+    out.append("")
+
     INDEX.write_text("\n".join(out), encoding="utf-8")
-    print(f"INDEX.md updated: {len(entries)} snippet(s).")
+    print(f"INDEX.md updated: {len(entries)} snippet(s), {len(reused)} reused, {len(dormant)} dormant.")
     for s in skipped:
         print(f"Skipped (missing frontmatter title): {s}")
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Rebuild Mneme's INDEX.md.")
+    parser.add_argument("--dormant-days", type=int, default=DEFAULT_DORMANT_DAYS)
+    main(parser.parse_args().dormant_days)
