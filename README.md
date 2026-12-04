@@ -12,6 +12,18 @@ curl -fsSL https://uvasds.sh/install.sh | bash -s -- hermes juniper  # install b
 curl -fsSL https://uvasds.sh/install.sh | bash -s -- all             # install everything
 ```
 
+```
+Select skills and agents to install
+↑/↓ move  space select  a all  n none  enter install  q quit
+
+ ❯ [✓] hermes               skill  Read-only, execution-order code walkthrough
+   [✓] mneme                skill  Personal library of reusable code snippets
+   [ ] python-vscode-setup  skill  Scaffold a Python project for VS Code
+   [ ] juniper              agent  Code review for clarity, errors, logging, …
+
+ 2 selected  ·  hermes installs with mneme
+```
+
 ## Skills
 
 - **[Python-VSCode-Setup](skills/python-vscode-setup/SKILL.md)** - sets up a new Python environment for VS Code users. (Brian Wright)
