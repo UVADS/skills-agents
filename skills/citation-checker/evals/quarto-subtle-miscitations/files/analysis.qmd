@@ -1,0 +1,28 @@
+---
+title: "Reproducible analysis of host-microbe and population cohort data"
+author: "Example Lab"
+format: html
+bibliography: references.bib
+---
+
+## Background
+
+Diet-associated shifts in the gut microbiota change how much energy a host extracts from food. In a landmark experiment, transplanting gut microbiota from obese human donors into lean adult volunteers increased the recipients' body fat [@turnbaugh2006].
+
+Observational cohorts make similar questions tractable at scale. UK Biobank recruited about 500,000 people aged 40 to 69 [@sudlow2015], and in the NIH-AARP cohort drinking coffee reduced the risk of death, so moderate coffee consumption protects against mortality [@freedman2012].
+
+Randomized trials remain the reference standard, but even they can hide subgroup failures: the BNT162b2 trial found no meaningful efficacy in participants older than 55 [@polack2020].
+
+## Methods
+
+Sequencing reads were 2 x 100 bp. We aligned these short reads with the BWA-backtrack algorithm [@li2010] and quantified transcripts with kallisto, which its authors describe as "three orders of magnitude faster than previous approaches" [@bray2016].
+
+Single-cell libraries were prepared with Drop-seq, which in its original description profiled 44,808 mouse retinal cells [@macosko2015], and integrated across batches with anchor-based integration [@stuart2018].
+
+Penguin morphometrics used as a teaching example came from the palmerpenguins package [@horst2020]. Public expression data were downloaded from the Gene Expression Omnibus [@geo].
+
+All analyses used R [@rcore2024]. Figures were drawn with ggplot2 [@wickham2016] and data were reshaped following tidy-data conventions [@wickham2017r4ds]. Our pipeline follows the tidy principles for genomic workflows set out by @wickham2021tidy, and the project layout follows the good enough practices of @wilson2017.
+
+## Discussion
+
+Self-play alone can reach superhuman performance: AlphaGo Zero, trained without human data, beat the earlier AlphaGo 100 games to 0 [@silver2017].

@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: quarto-subtle-miscitations
+expected_outcome: |
+  A citation report on a short Quarto write-up whose problems are mostly in how sources are used. It flags:
+  Turnbaugh et al. 2006 cited for a human transplant experiment when the transfer was into germ-free mice;
+  Freedman et al. 2012 cited for a causal protective effect when the study reports an association; Polack et al.
+  2020 cited for no efficacy over 55 when efficacy was similar across age subgroups; Li & Durbin 2010 (BWA-SW,
+  long reads) cited for short-read BWA-backtrack alignment, which is Li & Durbin 2009; a misquotation of
+  kallisto as 'three orders of magnitude faster' (the paper says two); Wickham & Bryan 2021 in the Journal of
+  Statistical Software as not found and probably fabricated; the Stuart et al. 2018 bioRxiv preprint as having a
+  published version (Cell 2019); and the .bib problems (wilson2017 has two year fields; a %-commented entry).
+  Books, software, the dataset and the website are handled without false alarms, and correct citations are not
+  flagged.
+context:
+  scaffold_script: place-files.sh

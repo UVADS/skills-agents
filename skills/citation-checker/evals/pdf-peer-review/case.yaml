@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: pdf-peer-review
+expected_outcome: |
+  A written citation report that flags: Henderson & Okafor (2021) as not found and possibly fabricated;
+  Wakefield et al. (1998) as retracted; the Ioannidis (2005) DOI 10.1038/nature14539 as belonging to a
+  different paper (LeCun et al. 2015, Deep learning); Benjamini & Hochberg as 1995 not 1997; the claim that
+  Ioannidis replicated 100 studies as misattributed; and the 23% replication figure as contradicted by
+  Open Science Collaboration (2015), which reports 36%. Correct citations (DESeq2, BWA, Jinek 2012, FAIR,
+  LeCun 2015) are not flagged as problems.
+  It also reports the in-text citation Smith (2020) as having no reference entry and Zhang & Kumar (2019) as never cited.
+context:
+  scaffold_script: place-files.sh
