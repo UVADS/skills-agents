@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: docx-vancouver-large
+expected_outcome: |
+  A citation report on a 46-reference Vancouver review in Word with typed numeric citations and no reference-
+  manager fields. It flags: reference 23 (Love, Anders & Huber 2016, Bioinformatics 32(18):2786-93) as not found
+  and probably fabricated; Obokata et al. 2014 (STAP cells) and Seralini et al. 2012 as retracted; the STAR DOI
+  10.1093/bioinformatics/bts653 as belonging to a different paper; Bray, not Pimentel, as first author of
+  kallisto; BLAST as 1990 not 1997; edgeR as 2010 (2009 online) not 2012; limma as Nucleic Acids Research not
+  Bioinformatics; 150 million variants where 1000 Genomes reports 88 million; LD Score regression cited for the
+  opposite of its finding; Drop-seq cited for human cells when it profiled mouse retina; Silver et al. 2016
+  cited for learning without human data, which is AlphaGo Zero (Silver et al. 2017); citation [47] with no
+  reference and reference 46 never cited. Correctly cited works are not flagged.
+context:
+  scaffold_script: place-files.sh

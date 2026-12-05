@@ -30,6 +30,7 @@ REGISTRY="
 hermes|skill|skills/hermes|Read-only, execution-order code walkthrough|mneme|
 mneme|skill|skills/mneme|Personal library of reusable code snippets|hermes|library INDEX.md
 python-vscode-setup|skill|skills/python-vscode-setup|Scaffold a Python project for VS Code||
+citation-checker|skill|skills/citation-checker|Verify references exist and support claims||
 juniper|agent|agents/senior-code-reviewer/JUNIPER.md|Code review for clarity, errors, logging, comments||
 "
 
@@ -41,6 +42,13 @@ post_install() {
         python3 "${CLAUDE_DIR}/skills/mneme/scripts/reindex.py" >/dev/null && echo "  Rebuilt Mneme index."
       else
         echo "  Warning: python3 not found. Mneme needs it to rebuild its index." >&2
+      fi
+      ;;
+    citation-checker)
+      if ! command -v python3 >/dev/null 2>&1; then
+        echo "  Warning: python3 not found. Citation checker needs it, plus requests (pip install requests)." >&2
+      elif ! python3 -c "import requests" >/dev/null 2>&1; then
+        echo "  Warning: requests not found. Citation checker needs it: pip install requests" >&2
       fi
       ;;
   esac
@@ -177,6 +185,9 @@ install_skill() {
   local stage="${TMP_DIR}/stage-${name}"
 
   cp -R "$src" "$stage"
+  # evals/, tests/ and __pycache__/ are for developing a skill, not using it.
+  rm -rf "${stage:?}/evals" "${stage:?}/tests"
+  find "$stage" -type d -name __pycache__ -prune -exec rm -rf {} +
   for k in $keep; do
     if [ -e "${dest}/${k}" ]; then
       rm -rf "${stage:?}/${k}"
